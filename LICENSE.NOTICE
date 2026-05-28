@@ -1,0 +1,4 @@
+This spike project is generated for internal evaluation.
+
+The hermes-matrix-gateway Docker image installs the public hermes-agent package.
+If source code from Hermes Agent is copied or modified in later stages, preserve the original license notices from the upstream project.

@@ -1,0 +1,58 @@
+services:
+  hermes-matrix-gateway:
+    build:
+      context: ./services/hermes-matrix-gateway
+    container_name: hermes-matrix-gateway-spike
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Hermes stock proxy mode. If Hermes uses these variables, it will call the stub.
+      GATEWAY_PROXY_URL: ${GATEWAY_PROXY_URL:-http://assistant-gateway-stub:8080}
+      GATEWAY_PROXY_KEY: ${GATEWAY_PROXY_KEY:-spike-secret}
+
+      # Matrix account settings.
+      MATRIX_HOMESERVER: ${MATRIX_HOMESERVER}
+      MATRIX_ACCESS_TOKEN: ${MATRIX_ACCESS_TOKEN}
+      MATRIX_USER_ID: ${MATRIX_USER_ID:-}
+      MATRIX_DEVICE_ID: ${MATRIX_DEVICE_ID:-HERMES_SPIKE}
+      MATRIX_ENCRYPTION: ${MATRIX_ENCRYPTION:-true}
+      MATRIX_ALLOWED_USERS: ${MATRIX_ALLOWED_USERS:-}
+      MATRIX_ALLOWED_ROOMS: ${MATRIX_ALLOWED_ROOMS:-}
+
+      # Keep media/cache roots explicit for later custom-dispatch tests.
+      MEDIA_ROOT: ${MEDIA_ROOT:-/data/media/cache}
+    volumes:
+      - hermes_matrix_store:/root/.hermes/platforms/matrix/store
+      - media_cache:/data/media/cache
+    depends_on:
+      assistant-gateway-stub:
+        condition: service_healthy
+
+  assistant-gateway-stub:
+    build:
+      context: ./services/assistant-gateway-stub
+    container_name: assistant-gateway-stub
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      EVENT_LOG_PATH: ${EVENT_LOG_PATH:-/data/logs/events.jsonl}
+      MEDIA_ROOT: ${MEDIA_ROOT:-/data/media/cache}
+      GATEWAY_PROXY_KEY: ${GATEWAY_PROXY_KEY:-spike-secret}
+      STUB_RESPONSE_MODE: ${STUB_RESPONSE_MODE:-echo}
+    volumes:
+      - stub_logs:/data/logs
+      - media_cache:/data/media/cache
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health').read()"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  hermes_matrix_store:
+  media_cache:
+  stub_logs:
