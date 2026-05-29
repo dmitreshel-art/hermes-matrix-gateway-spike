@@ -1,4 +1,97 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: synapse-postgres-spike
+    restart: unless-stopped
+    profiles:
+      - matrix
+      - full
+    environment:
+      POSTGRES_USER: synapse
+      POSTGRES_PASSWORD: synapse_spike_dev_pass
+      POSTGRES_DB: synapse
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
+    volumes:
+      - synapse_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U synapse -d synapse"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  synapse:
+    image: matrixdotorg/synapse:latest
+    container_name: synapse-spike
+    restart: unless-stopped
+    profiles:
+      - matrix
+      - full
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SYNAPSE_CONFIG_PATH: /data/homeserver.yaml
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - mkdir -p /data/media_store /data/uploads && chmod -R a+rwx /data/media_store /data/uploads && exec /start.py
+    volumes:
+      - ./infra/synapse/homeserver.yaml:/data/homeserver.yaml:ro
+      - ./infra/synapse/log.config:/data/log.config:ro
+      - ./infra/synapse/localhost.signing.key:/data/localhost.signing.key:ro
+      - synapse_data:/data
+    ports:
+      - "${SYNAPSE_HOST_PORT:-8008}:8008"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8008/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  element-web:
+    image: vectorim/element-web:latest
+    container_name: element-web-spike
+    restart: unless-stopped
+    profiles:
+      - matrix
+      - full
+    depends_on:
+      synapse:
+        condition: service_healthy
+    volumes:
+      - ./infra/element/config.json:/app/config.json:ro
+    ports:
+      - "8081:80"
+
+  matrix-dispatch:
+    build:
+      context: ./services/matrix-dispatch
+    container_name: matrix-dispatch-spike
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      GATEWAY_PROXY_KEY: ${GATEWAY_PROXY_KEY:-spike-secret}
+      BACKEND_URL: ${BACKEND_URL:-http://assistant-gateway-stub:8080}
+      BACKEND_MATRIX_PATH: ${BACKEND_MATRIX_PATH:-/matrix/events}
+      DISPATCH_USER_REPLY_MODE: ${DISPATCH_USER_REPLY_MODE:-summary}
+    depends_on:
+      assistant-gateway-stub:
+        condition: service_healthy
+    ports:
+      - "8090:8090"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health').read()",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   hermes-matrix-gateway:
     build:
       context: ./services/hermes-matrix-gateway
@@ -7,11 +100,8 @@ services:
     env_file:
       - .env
     environment:
-      # Hermes stock proxy mode. If Hermes uses these variables, it will call the stub.
-      GATEWAY_PROXY_URL: ${GATEWAY_PROXY_URL:-http://assistant-gateway-stub:8080}
+      GATEWAY_PROXY_URL: ${GATEWAY_PROXY_URL:-http://matrix-dispatch:8090}
       GATEWAY_PROXY_KEY: ${GATEWAY_PROXY_KEY:-spike-secret}
-
-      # Matrix account settings.
       MATRIX_HOMESERVER: ${MATRIX_HOMESERVER}
       MATRIX_ACCESS_TOKEN: ${MATRIX_ACCESS_TOKEN}
       MATRIX_USER_ID: ${MATRIX_USER_ID:-}
@@ -19,15 +109,18 @@ services:
       MATRIX_ENCRYPTION: ${MATRIX_ENCRYPTION:-true}
       MATRIX_ALLOWED_USERS: ${MATRIX_ALLOWED_USERS:-}
       MATRIX_ALLOWED_ROOMS: ${MATRIX_ALLOWED_ROOMS:-}
-
-      # Keep media/cache roots explicit for later custom-dispatch tests.
       MEDIA_ROOT: ${MEDIA_ROOT:-/data/media/cache}
     volumes:
       - hermes_matrix_store:/root/.hermes/platforms/matrix/store
       - media_cache:/data/media/cache
     depends_on:
+      matrix-dispatch:
+        condition: service_healthy
       assistant-gateway-stub:
         condition: service_healthy
+      synapse:
+        condition: service_healthy
+        required: false
 
   assistant-gateway-stub:
     build:
@@ -40,7 +133,7 @@ services:
       EVENT_LOG_PATH: ${EVENT_LOG_PATH:-/data/logs/events.jsonl}
       MEDIA_ROOT: ${MEDIA_ROOT:-/data/media/cache}
       GATEWAY_PROXY_KEY: ${GATEWAY_PROXY_KEY:-spike-secret}
-      STUB_RESPONSE_MODE: ${STUB_RESPONSE_MODE:-echo}
+      STUB_RESPONSE_MODE: ${STUB_RESPONSE_MODE:-passthrough}
     volumes:
       - stub_logs:/data/logs
       - media_cache:/data/media/cache
@@ -56,3 +149,5 @@ volumes:
   hermes_matrix_store:
   media_cache:
   stub_logs:
+  synapse_postgres:
+  synapse_data:

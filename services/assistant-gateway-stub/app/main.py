@@ -124,9 +124,36 @@ def _media_status(media: Any) -> list[dict[str, Any]]:
     return statuses
 
 
+def _passthrough_text(payload: dict[str, Any]) -> str:
+    """Return the inbound body unchanged (no stub prefixes or formatting)."""
+    return json.dumps(payload, ensure_ascii=False, default=str)
+
+
+def _envelope_ack_text(payload: dict[str, Any]) -> str:
+    """Short backend ack for normalized Matrix envelope (no OpenAI noise)."""
+    media = payload.get("media") or []
+    media_note = f", media={len(media)}" if media else ""
+    stt = (payload.get("metadata") or {}).get("stt_transcript")
+    stt_note = f", stt=\"{stt[:80]}\"" if stt else ""
+    return (
+        f"stub: envelope ok | type={payload.get('message_type')} | "
+        f"user={payload.get('matrix_user_id')} | room={payload.get('room_id')} | "
+        f"text={payload.get('text')!r}{media_note}{stt_note}"
+    )
+
+
 def _build_stub_text(payload: dict[str, Any], *, mode: str, session_id: str | None = None) -> str:
+    if mode == "passthrough":
+        return _passthrough_text(payload)
+
+    if mode == "ack" and ("matrix_user_id" in payload or payload.get("platform") == "matrix"):
+        return _envelope_ack_text(payload)
+
     if mode == "text":
         return "Hermes spike stub: сообщение получено."
+
+    if mode != "echo":
+        return _passthrough_text(payload)
 
     if "matrix_user_id" in payload or "platform" in payload:
         media = _media_status(payload.get("media"))

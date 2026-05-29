@@ -1,0 +1,61 @@
+﻿# Synapse homeserver for local Hermes spike (server_name: localhost).
+# Run scripts/matrix_init.ps1 before first start to generate signing key and secrets.
+
+server_name: "localhost"
+
+pid_file: /data/homeserver.pid
+web_client_location: http://localhost:8081/
+
+public_baseurl: http://localhost:18008/
+
+listeners:
+  - port: 8008
+    tls: false
+    type: http
+    x_forwarded: true
+    bind_addresses: ["0.0.0.0"]
+    resources:
+      - names: [client, federation]
+        compress: false
+
+database:
+  name: psycopg2
+  args:
+    user: synapse
+    password: synapse_spike_dev_pass
+    database: synapse
+    host: postgres
+    port: 5432
+    cp_min: 5
+    cp_max: 10
+
+log_config: "/data/log.config"
+
+media_store_path: /data/media_store
+uploads_path: /data/uploads
+max_upload_size: 50M
+
+enable_registration: false
+registration_shared_secret: "spike_reg_secret_local_dev_only"
+
+signing_key_path: "/data/localhost.signing.key"
+
+# Patched by scripts/matrix_init.ps1 on first run:
+macaroon_secret_key: "FXoGfyD4dfBYsJRkPLrQRRdhkyvFQlrGCapJD7qA1VT"
+form_secret: "OxBxKI03Aj5TTQ8Sf9sjR1SlmxKS0oQolIkH0B4Vqna"
+
+report_stats: false
+
+# Federation disabled for local spike
+send_federation: false
+federation_domain_whitelist: []
+
+trusted_key_servers: []
+
+suppress_key_server_warning: true
+
+# Allow local dev clients
+url_preview_enabled: false
+
+# E2EE defaults for Element
+encryption_enabled_by_default_for_room_type: invite

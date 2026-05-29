@@ -48,15 +48,26 @@ POST /v1/chat/completions
 
 Этот режим нужен, чтобы понять, что штатный proxy mode реально отправляет наружу.
 
-### Режим 2. Расширенный Matrix Event Envelope
+### Режим 2. Matrix dispatch layer (рекомендуется)
 
-Stub также реализует целевой endpoint:
+Сервис `matrix-dispatch` принимает штатный Hermes proxy (`POST /v1/chat/completions`), собирает нормализованный envelope и шлёт на stub:
 
 ```text
-POST /matrix/events
+Hermes → matrix-dispatch:8090 → POST /matrix/events → assistant-gateway-stub
 ```
 
-Этот endpoint нужен для проверки будущего расширенного dispatch-слоя Hermes → Assistant Gateway.
+Подробнее: [docs/dispatch-layer.md](docs/dispatch-layer.md).
+
+В `.env`:
+
+```text
+GATEWAY_PROXY_URL=http://matrix-dispatch:8090
+STUB_RESPONSE_MODE=ack
+```
+
+### Режим 3. Прямой proxy на stub (legacy)
+
+Stub также реализует `POST /v1/chat/completions` — Hermes шлёт туда OpenAI-формат напрямую (без нормализации).
 
 ## 3. Подготовка
 

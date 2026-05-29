@@ -3,3 +3,12 @@ __pycache__/
 *.pyc
 .DS_Store
 logs/
+
+# Synapse generated / patched secrets
+infra/synapse/localhost.signing.key
+infra/synapse/*.signing.key
+infra/synapse/homeserver.log
+
+# Spike run output (optional commit)
+docs/spike-run-report.md
+docs/.integration-test-output.json
